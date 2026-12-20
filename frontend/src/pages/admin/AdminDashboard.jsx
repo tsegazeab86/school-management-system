@@ -11,7 +11,6 @@ import {
   Plus,
   Activity,
   Bell,
-  TrendingUp,
   CalendarDays,
   ArrowUpRight,
   Clock,
@@ -50,7 +49,7 @@ import {
 } from "recharts";
 
 import {
-  getDashboardData,
+  loadLiveDashboardSnapshot,
   // saveDashboardData,
   markNotificationAsRead,
   markAllNotificationsAsRead,
@@ -90,7 +89,13 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   // Storage and authenticated admin state
-  const [dashboardData, setDashboardData] = useState(() => getDashboardData());
+  const [dashboardData, setDashboardData] = useState(() => ({
+    stats: Object.fromEntries(["students", "teachers", "staff", "parents", "classes", "subjects"].map((key) => [key, { label: key, value: 0, trend: null, trendPeriod: "", subLabel: "" }])),
+    notifications: [], recentActivities: [], enrollmentTrend: [], attendanceOverview: [],
+    gradeDistribution: [], genderDistribution: [], recentRegistrations: [], upcomingEvents: [],
+    academicYear: "Not Configured", currentSemester: "No Active Term", counts: {},
+  }));
+  const [isLoading, setIsLoading] = useState(true);
   const [adminUser, setAdminUser] = useState(() => getAuthenticatedAdmin());
 
   // Interactive UI state
@@ -105,17 +110,46 @@ export default function AdminDashboard() {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
-  // Refresh dashboard data on mount and listen to storage updates
+  // Refresh dashboard data from the existing module services.
   useEffect(() => {
-    const handleStorageUpdate = () => {
-      setDashboardData(getDashboardData());
+    let active = true;
+    const handleStorageUpdate = async () => {
+      setIsLoading(true);
+      const [snapshot] = await Promise.all([loadLiveDashboardSnapshot()]);
+      if (!active) return;
+      const counts = snapshot.counts;
+      const stat = (label, value, subLabel = "") => ({ label, value, trend: null, trendPeriod: "", subLabel });
+      setDashboardData({
+        ...snapshot,
+        counts: { ...counts, currentTerm: Boolean(snapshot.currentTerm) },
+        academicYear: snapshot.academicYearLabel,
+        currentSemester: snapshot.currentTermLabel,
+        stats: {
+          students: stat("Students", counts.totalStudents, `${counts.activeStudents} active`),
+          teachers: stat("Teachers", counts.totalTeachers, `${counts.activeTeachers} active`),
+          staff: stat("Staff", counts.totalStaff, `${counts.activeStaff} active`),
+          parents: stat("Parents", counts.totalParents),
+          classes: stat("Active Sections", counts.totalSections),
+          subjects: stat("Subjects", counts.totalSubjects),
+        },
+        enrollmentTrend: snapshot.charts.admissionsOverview.map((item) => ({ month: item.label, students: item.enrolled })),
+        gradeSummary: snapshot.charts.gradeSummary,
+        attendanceOverview: snapshot.attendance.weeklyTrend,
+        gradeDistribution: snapshot.charts.gradeDistribution,
+        genderDistribution: snapshot.charts.genderDistribution,
+        recentRegistrations: snapshot.recentRegistrations.map((item) => ({ ...item, regId: item.id, role: "Student", gradeOrDept: `${item.grade} / ${item.section}`, date: item.admissionDate })),
+        upcomingEvents: snapshot.upcomingEvents.map((item) => ({ ...item, shortDate: `${item.month} ${item.day}` })),
+      });
       setAdminUser(getAuthenticatedAdmin());
+      setIsLoading(false);
     };
 
+    handleStorageUpdate();
     window.addEventListener("adminDashboardUpdated", handleStorageUpdate);
     window.addEventListener("parentsUpdated", handleStorageUpdate);
 
     return () => {
+      active = false;
       window.removeEventListener("adminDashboardUpdated", handleStorageUpdate);
       window.removeEventListener("parentsUpdated", handleStorageUpdate);
     };
@@ -354,7 +388,7 @@ export default function AdminDashboard() {
             title="Click to view data mode information"
           >
             <span className="admin-demo-dot" />
-            <span className="admin-demo-text">Sample Metrics</span>
+            <span className="admin-demo-text">Live registry data</span>
             <Info size={14} className="admin-demo-icon" />
           </button>
 
@@ -407,8 +441,8 @@ export default function AdminDashboard() {
                         type="button"
                         className="admin-text-action-btn"
                         onClick={() => {
-                          markAllNotificationsAsRead();
-                          setDashboardData(getDashboardData());
+                          markAllNotificationsAsRead(dashboardData.notifications.map((item) => item.id));
+                          loadLiveDashboardSnapshot().then((snapshot) => setDashboardData((current) => ({ ...current, notifications: snapshot.notifications })));
                         }}
                       >
                         <Check size={13} />
@@ -426,7 +460,7 @@ export default function AdminDashboard() {
                           onClick={() => {
                             if (item.unread) {
                               markNotificationAsRead(item.id);
-                              setDashboardData(getDashboardData());
+                              loadLiveDashboardSnapshot().then((snapshot) => setDashboardData((current) => ({ ...current, notifications: snapshot.notifications })));
                             }
                           }}
                         >
@@ -447,7 +481,7 @@ export default function AdminDashboard() {
                             onClick={(e) => {
                               e.stopPropagation();
                               dismissNotification(item.id);
-                              setDashboardData(getDashboardData());
+                              loadLiveDashboardSnapshot().then((snapshot) => setDashboardData((current) => ({ ...current, notifications: snapshot.notifications })));
                             }}
                             title="Dismiss notification"
                           >
@@ -577,6 +611,12 @@ export default function AdminDashboard() {
         </div>
       </header>
 
+      {(isLoading || dashboardData.errors?.length > 0) && (
+        <div className="alert alert-info py-2" role="status">
+          {isLoading ? "Loading current school records…" : dashboardData.errors.join(" ")}
+        </div>
+      )}
+
       {/* ====================================================================
           2. QUICK ACTIONS SHORTCUTS BAR
          ==================================================================== */}
@@ -648,10 +688,7 @@ export default function AdminDashboard() {
                   <div className={`admin-stat-icon-box ${item.color}`}>
                     <Icon size={22} />
                   </div>
-                  <span className="admin-stat-trend-badge">
-                    <TrendingUp size={12} />
-                    <span>{item.trend}</span>
-                  </span>
+                <span className="admin-stat-trend-badge" aria-label="No comparison data available">—</span>
                 </div>
 
                 <div className="admin-stat-body">
@@ -684,7 +721,7 @@ export default function AdminDashboard() {
               <div>
                 <h4 className="admin-card-title">Student Enrollment Growth</h4>
                 <p className="admin-card-subtitle">
-                  Monthly cumulative enrollment vs school capacity
+                  Recorded student admissions by month
                 </p>
               </div>
               <div className="admin-chart-filter-pills">
@@ -712,7 +749,8 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="admin-card-body admin-chart-container">
+          <div className="admin-card-body admin-chart-container">
+            {enrollmentDisplayData.length === 0 ? <div className="admin-empty-state" role="status">No dated admission records are available.</div> : (
               <ResponsiveContainer width="100%" height={260}>
                 <AreaChart
                   data={enrollmentDisplayData}
@@ -751,16 +789,13 @@ export default function AdminDashboard() {
                   />
                 </AreaChart>
               </ResponsiveContainer>
+            )}
             </div>
 
             <div className="admin-card-footer admin-chart-footer">
               <div className="admin-legend-item">
                 <span className="admin-legend-dot blue" />
-                <span>Enrolled: <strong>1,248</strong></span>
-              </div>
-              <div className="admin-legend-item">
-                <span className="admin-legend-dot neutral" />
-                <span>Max Capacity: <strong>1,300 (96% filled)</strong></span>
+                <span>Enrolled: <strong>{dashboardData.counts.totalStudents ?? 0}</strong></span>
               </div>
             </div>
           </div>
@@ -784,6 +819,9 @@ export default function AdminDashboard() {
             </div>
 
             <div className="admin-card-body admin-chart-container">
+              {!dashboardData.attendance?.connected ? (
+                <div className="admin-empty-state" role="status">{dashboardData.attendance?.reason || "Attendance data is unavailable."}</div>
+              ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <LineChart
                   data={dashboardData.attendanceOverview}
@@ -838,11 +876,11 @@ export default function AdminDashboard() {
                   />
                 </LineChart>
               </ResponsiveContainer>
+              )}
             </div>
 
             <div className="admin-card-footer admin-chart-footer">
-              <span>Overall Average Present Rate: <strong>94.5%</strong></span>
-              <span className="admin-status-positive">Target 95% met</span>
+              <span>Attendance statistics appear when a tracking service is connected.</span>
             </div>
           </div>
         </div>
@@ -858,9 +896,7 @@ export default function AdminDashboard() {
                   Enrollment headcount across Grades 1 through 12
                 </p>
               </div>
-              <span className="admin-badge admin-badge-neutral">
-                12 Active Grades
-              </span>
+              <span className="admin-badge admin-badge-neutral">{dashboardData.gradeDistribution.length} Grades</span>
             </div>
 
             <div className="admin-card-body admin-chart-container">
@@ -895,9 +931,9 @@ export default function AdminDashboard() {
             </div>
 
             <div className="admin-card-footer admin-chart-footer">
-              <span>Primary (Gr 1-4): <strong>410</strong></span>
-              <span>Middle (Gr 5-8): <strong>425</strong></span>
-              <span>High (Gr 9-12): <strong>413</strong></span>
+              <span>Primary (Gr 1-4): <strong>{dashboardData.gradeSummary?.primary ?? 0}</strong></span>
+              <span>Middle (Gr 5-8): <strong>{dashboardData.gradeSummary?.middle ?? 0}</strong></span>
+              <span>High (Gr 9-12): <strong>{dashboardData.gradeSummary?.high ?? 0}</strong></span>
             </div>
           </div>
 
@@ -908,7 +944,7 @@ export default function AdminDashboard() {
                 <h4 className="admin-card-title">Gender Distribution</h4>
                 <p className="admin-card-subtitle">School-wide demographic balance</p>
               </div>
-              <span className="admin-badge admin-badge-info">Verified</span>
+              <span className="admin-badge admin-badge-info">Registry data</span>
             </div>
 
             <div className="admin-card-body admin-donut-body">
@@ -933,7 +969,7 @@ export default function AdminDashboard() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="admin-donut-center-text">
-                  <strong>1,248</strong>
+                  <strong>{dashboardData.counts.totalStudents ?? 0}</strong>
                   <span>Total</span>
                 </div>
               </div>
@@ -1156,7 +1192,9 @@ export default function AdminDashboard() {
                   <p className="admin-card-subtitle">Active session milestones</p>
                 </div>
               </div>
-              <span className="admin-badge admin-badge-success">Active Session</span>
+              <span className={`admin-badge ${dashboardData.counts.currentTerm ? "admin-badge-success" : "admin-badge-warning"}`}>
+                {dashboardData.counts.currentTerm ? "Active Session" : "No Active Session"}
+              </span>
             </div>
 
             <div className="admin-card-body">
@@ -1172,11 +1210,11 @@ export default function AdminDashboard() {
               {/* Progress Bar for Semester Progress */}
               <div className="admin-term-progress-wrap">
                 <div className="admin-term-progress-labels">
-                  <span>Semester 1 Progress</span>
-                  <strong>65% Elapsed</strong>
+                  <span>Academic year progress</span>
+                  <strong>{dashboardData.yearProgress?.available ? `${dashboardData.yearProgress.percent}% elapsed` : "Unavailable"}</strong>
                 </div>
                 <div className="admin-term-track">
-                  <div className="admin-term-fill" style={{ width: "65%" }} />
+                  <div className="admin-term-fill" style={{ width: `${dashboardData.yearProgress?.available ? dashboardData.yearProgress.percent : 0}%` }} />
                 </div>
               </div>
 
@@ -1184,19 +1222,19 @@ export default function AdminDashboard() {
               <div className="admin-academic-mini-grid">
                 <div className="admin-mini-stat">
                   <span>Total Grades</span>
-                  <strong>12 (Gr 1–12)</strong>
+                  <strong>{dashboardData.counts.totalGrades ?? 0}</strong>
                 </div>
                 <div className="admin-mini-stat">
                   <span>Active Sections</span>
-                  <strong>36 Sections</strong>
+                  <strong>{dashboardData.counts.totalSections ?? 0}</strong>
                 </div>
                 <div className="admin-mini-stat">
                   <span>Curriculum</span>
-                  <strong>28 Subjects</strong>
+                  <strong>{dashboardData.counts.totalSubjects ?? 0}</strong>
                 </div>
                 <div className="admin-mini-stat">
                   <span>Staff Assigned</span>
-                  <strong>100% Covered</strong>
+                  <strong>{dashboardData.counts.totalStaff ?? 0}</strong>
                 </div>
               </div>
             </div>
@@ -1226,12 +1264,8 @@ export default function AdminDashboard() {
               {dashboardData.upcomingEvents.map((evt) => (
                 <div key={evt.id} className="admin-event-item">
                   <div className="admin-event-date-box">
-                    <span className="admin-event-month">
-                      {evt.shortDate.split(" ")[0]}
-                    </span>
-                    <span className="admin-event-day">
-                      {evt.shortDate.split(" ")[1]}
-                    </span>
+                    <span className="admin-event-month">{evt.shortDate?.split(" ")[0] || "TBD"}</span>
+                    <span className="admin-event-day">{evt.shortDate?.split(" ")[1] || "--"}</span>
                   </div>
                   <div className="admin-event-details">
                     <div className="admin-event-header-row">
@@ -1426,17 +1460,17 @@ export default function AdminDashboard() {
 
               <div className="admin-modal-body">
                 <p>
-                  The statistics, charts, and activity records currently shown on the Admin Dashboard are loaded from the centralized <strong>LocalStorage Data Service</strong> (<code>dashboardStorage.js</code>).
+                  The dashboard reads records from the existing student, teacher, staff, parent, academic, subject, examination, and audit services. Attendance remains unavailable until its tracking service is connected.
                 </p>
                 <div className="admin-info-bullet-box">
                   <div>
-                    <strong>• Grades 1–12 School Profile:</strong> Sample dataset includes 1,248 students, 84 teachers, 36 classes, and 28 subjects.
+                    <strong>• Registry totals:</strong> Counts reflect the current records in each module.
                   </div>
                   <div>
                     <strong>• Cross-module Sync:</strong> Registered parents in the registrar module are automatically linked and counted in real-time.
                   </div>
                   <div>
-                    <strong>• Backend Ready:</strong> When your MySQL / Express backend endpoints are activated, the storage adapter can be swapped with zero UI changes.
+                    <strong>• Data availability:</strong> Charts and activity lists use records available in the configured modules.
                   </div>
                 </div>
               </div>

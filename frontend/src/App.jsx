@@ -29,6 +29,8 @@ const AttendanceManagement = lazy(() => import("./pages/admin/ManageAttendance")
 const SystemSettings = lazy(() => import("./pages/admin/SystemSettings"));
 const ManageParents = lazy(() => import("./pages/admin/ManageParents"));
 const AcademicYears = lazy(() => import("./pages/admin/AcademicYears"));
+import ExaminationManagement from "./pages/admin/ExaminationManagement";
+import ResultsManagement from "./pages/admin/ResultsManagement";
 
 // Teacher Pages
 const TeacherDashboard = lazy(() => import("./pages/teacher/TeacherDashboard"));
@@ -219,6 +221,7 @@ function RolePage() {
   if (role === "parent" && page === "messages") {
     return <ParentMessages />;
   }
+  
 
   if (role === "parent" && page === "reports") {
     return <ParentReports />;
@@ -228,7 +231,12 @@ function RolePage() {
   if (role === "admin" && page === "dashboard") {
     return <AdminDashboard />;
   }
-
+if (role === "admin" && page === "examinations") {
+    return <ExaminationManagement />;
+  }
+  if (role === "admin" && page === "results") {
+    return <ResultsManagement />;
+  }
   if (role === "admin" && page === "users") {
     return <ManageUsers />;
   }

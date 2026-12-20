@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as Lucide from 'lucide-react';
-import '../../styles/admin/ManageSubjects.css';
-import * as svc from '../../services/subjectService';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as Lucide from "lucide-react";
+import "../../styles/admin/ManageSubjects.css";
+import * as svc from "../../services/subjectService";
 
 const { BookOpen, Plus, Download, Upload, Search, LayoutGrid, List, X, Eye, Pencil, Copy, Archive, Trash2, Power, Users, GraduationCap, Layers, CheckCircle2, Library, Award } = Lucide;
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);

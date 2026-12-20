@@ -119,8 +119,9 @@
 }
 
 .admin-demo-indicator:hover {
-  background: #fef9c3;
-  border-color: #fde047;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
 }
 
 .admin-demo-dot {
@@ -1660,5 +1661,74 @@
 
   .admin-profile-meta {
     display: none;
+  }
+}
+
+/* Consistent hover and keyboard feedback across dashboard controls and panels. */
+.admin-dashboard-root :is(.admin-card, .admin-dash-header) {
+  transition:
+    border-color var(--admin-transition-fast),
+    box-shadow var(--admin-transition-fast),
+    transform var(--admin-transition-fast);
+}
+
+.admin-dashboard-root :is(.admin-card, .admin-dash-header):hover {
+  border-color: #93c5fd;
+  background-color: #f0f7ff;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12);
+}
+
+.admin-dashboard-root :is(
+    button,
+    [role="button"],
+    .admin-filter-pill,
+    .admin-filter-pill-sm,
+    .admin-table-action-link
+  ):focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
+}
+
+.admin-dashboard-root :is(.admin-filter-pill, .admin-filter-pill-sm):not(.active):hover {
+  color: var(--admin-primary-dark, #1d4ed8);
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.admin-gender-legend-item,
+.admin-mini-stat,
+.admin-pending-item,
+.admin-event-item {
+  transition:
+    background-color var(--admin-transition-fast),
+    border-color var(--admin-transition-fast),
+    transform var(--admin-transition-fast);
+}
+
+.admin-gender-legend-item:hover,
+.admin-mini-stat:hover,
+.admin-pending-item:hover {
+  background-color: #dbeafe;
+}
+
+.admin-event-item:hover .admin-event-date-box {
+  background-color: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.admin-dashboard-root .admin-quick-card:hover,
+.admin-dashboard-root .admin-stat-card:hover {
+  background-color: #eff6ff;
+  border-color: #60a5fa;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-dashboard-root *,
+  .admin-dashboard-root *::before,
+  .admin-dashboard-root *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
